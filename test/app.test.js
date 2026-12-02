@@ -78,3 +78,19 @@ test('unsafe or incomplete server configuration fails closed', () => {
   assert.throws(localUri);
   if (original === undefined) delete process.env.MONGODB_URI; else process.env.MONGODB_URI = original;
 });
+
+test('appointment rate limits apply separately to authenticated accounts', async () => {
+  const first = request.agent(app), second = request.agent(app);
+  for (const [agent, username] of [[first, 'throttled-pet-user'], [second, 'other-pet-booker']]) {
+    assert.equal((await form(agent, '/registration', {txtUserName: username, email: username + '@example.com', password})).status, 302);
+  }
+  const appointment = {firstName:'Fictional',lastName:'Visitor',email:'appointment@example.com',service:'boarding'};
+  for (let i=0;i<6;i++) assert.equal((await form(first,'/appointment',appointment)).status,302);
+  const blocked = await form(first,'/appointment',appointment);
+  assert.equal(blocked.status,429);
+  assert.match(blocked.text,/Please wait before submitting another appointment request/);
+  assert.ok(blocked.headers['retry-after']);
+  assert.equal((await form(second,'/appointment',appointment)).status,302);
+  const firstUser = await User.findOne({username:'throttled-pet-user'});
+  assert.equal(await Appointment.countDocuments({userId:firstUser._id}),6);
+});
