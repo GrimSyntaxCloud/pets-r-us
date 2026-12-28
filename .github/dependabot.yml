@@ -9,10 +9,10 @@ updates:
       compatible-updates:
         patterns: ["*"]
         update-types: [minor, patch]
-    # Mongoose 9 requires a newer MongoDB protocol than the existing Cosmos account.
+    # Review future Mongoose majors against the deployed Cosmos MongoDB 7.0 protocol.
     ignore:
       - dependency-name: mongoose
-        versions: [">=9.0.0"]
+        versions: [">=10.0.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

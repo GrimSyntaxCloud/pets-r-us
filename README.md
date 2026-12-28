@@ -2,7 +2,7 @@
 
 Pets-R-Us is a Bellevue University web-development coursework project by Andres Macias for a fictional pet-service business. It demonstrates a full-stack flow: browse grooming, boarding, and training services; register and sign in; edit your own profile; and submit and view appointment requests.
 
-The earlier Heroku deployment has been replaced by a [live Azure demo](https://white-sand-0e657a60f.1.azurestaticapps.net). Hosting uses Static Web Apps Free and an existing free-tier Cosmos DB account.
+The earlier Heroku deployment has been replaced by an Azure App Service demo backed by an existing free-tier Cosmos DB account.
 
 ## How it works
 
@@ -75,10 +75,15 @@ Integration tests use a disposable real local MongoDB process. They exercise reg
 
 ## Azure deployment
 
-The Azure deployment uses Static Web Apps **Free**, with Express/EJS pages served through managed Node.js HTTP functions. Route rewrites keep the original page URLs. Assets are static; accounts, appointments, and sessions remain in Cosmos DB for MongoDB. `npm run package:azure` builds the explicit deployment package; `azure/handler.js` adapts requests without starting a listening server or logging private responses.
+### Current hosting
+
+The live service now runs on Azure App Service Linux Free (F1), Node.js 22, with an existing shared free-tier Cosmos DB MongoDB 7.0 database. The operator-managed App Service startup wrapper and root-layout package are separate from the legacy Static Web Apps adapter/package. This source PR does not publish that wrapper or configure the cloud. Build on Linux with Node 22 and the locked production dependencies, preserve the verified hosted wrapper and its HTTPS/session behavior, and verify the public health route and application flow before updating live links. The existing SWA package remains a CI artifact; its deployment is manual-only and also requires explicit `LEGACY_SWA_DEPLOY_ENABLED=true`. Do not use it as an App Service ZIP. The scheduled cleanup workflow remains paused.
+
+
+The legacy Azure deployment used Static Web Apps **Free**, with Express/EJS pages served through managed Node.js HTTP functions. Route rewrites keep the original page URLs. Assets are static; accounts, appointments, and sessions remain in Cosmos DB for MongoDB. `npm run package:azure` builds the explicit deployment package; `azure/handler.js` adapts requests without starting a listening server or logging private responses.
 
 Azure settings are server-only: `MONGODB_URI` (a collection-scoped credential), `MONGODB_DATABASE=portfolio-demos`, `SESSION_SECRET` (a random secret), and optional `DEMO_MAINTENANCE=true`. Collections `pets_users`, `pets_appointments`, and `pets_sessions` share a 400 RU/s database pool with the other demos. No paid hosting or additional throughput is required. Keep the account cap at 1,000 RU/s and the subscription spending limit enabled; never upgrade an expired trial automatically.
 
-The app pins the current Mongoose 8 patch because its MongoDB driver supports the existing Cosmos MongoDB 4.2 protocol; Mongoose 9 requires a newer protocol. Cosmos MongoDB 4.2 does not use the local TTL setup. The API checks expiry and cleans expired visitor records on access. An hourly public-repository Actions job uses the environment secret `DEMO_CLEANUP_MONGODB_URI` and repository variable `DEMO_CLEANUP_ENABLED=true`; it logs counts only. Data becomes unusable at 96 hours. Physical deletion happens on the next successful cleanup, usually within an hour. GitHub can delay schedules or disable them after 60 days without repository activity, so check Actions during upkeep. Fictional sample appointments have no expiry and remain read-only.
+The app pins Mongoose 9 and its patched MongoDB driver after the approved Cosmos MongoDB 7.0 upgrade. Do not run the local TTL setup against Cosmos. The API checks expiry and cleans expired visitor records on access. An hourly public-repository Actions job uses the environment secret `DEMO_CLEANUP_MONGODB_URI` and repository variable `DEMO_CLEANUP_ENABLED=true`; it logs counts only. Data becomes unusable at 96 hours. Physical deletion happens on the next successful cleanup, usually within an hour. GitHub can delay schedules or disable them after 60 days without repository activity, so check Actions during upkeep. Fictional sample appointments have no expiry and remain read-only.
 
-The deployment workflow runs tests and dependency audit before publishing. `AZURE_DEPLOY_ENABLED=true` enables deployment, using the `azure` environment secret `AZURE_STATIC_WEB_APPS_API_TOKEN`. The Azure adapter test covers form submission, CSRF, secure cookies, persistent sessions, and appointments. The normal local server and local database preparation remain available as described above.
+The legacy deployment workflow runs tests and dependency audit before manual publishing; automatic deployment on main pushes is disabled. The Azure adapter test covers form submission, CSRF, secure cookies, persistent sessions, and appointments. The normal local server and local database preparation remain available as described above.
