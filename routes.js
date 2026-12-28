@@ -1,4 +1,5 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 const User = require('./models/users');
 const Appointment = require('./models/appointments');
 const { hash } = require('./lib/password');
@@ -9,6 +10,11 @@ const validEmail = value => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.
 module.exports = ({ passport, now }) => {
   const router = express.Router();
   const authenticated = (req, res, next) => req.user && !req.user.isDemo ? next() : res.redirect('/login');
+  const appointmentLimit = rateLimit({
+    windowMs: 15 * 60 * 1000, limit: 6, keyGenerator: req => String(req.user._id),
+    standardHeaders: 'draft-8', legacyHeaders: false,
+    handler: (_req, res) => res.status(429).render('message', { appPage: 'Too many requests', message: 'Please wait before submitting another appointment request.' }),
+  });
   const invalid = (res, message) => res.status(400).render('message', { appPage: 'Check your details', message });
   for (const [route, view, appPage] of [['/', 'index', 'Home'], ['/grooming', 'grooming', 'Grooming'], ['/boarding', 'boarding', 'Boarding'], ['/training', 'training', 'Training'], ['/registration', 'registration', 'Register'], ['/login', 'login', 'Login']]) {
     router.get(route, (req, res) => res.render(view, { appPage }));
@@ -25,7 +31,7 @@ module.exports = ({ passport, now }) => {
   });
   router.post('/login', passport.authenticate('local', { failureRedirect: '/login?failed=1' }), (req, res) => res.redirect('/profile'));
   router.get('/appointment', authenticated, (req, res) => res.render('appointment', { appPage: 'Appointments' }));
-  router.post('/appointment', authenticated, async (req, res) => {
+  router.post('/appointment', authenticated, appointmentLimit, async (req, res) => {
     const firstName = text(req.body.firstName), lastName = text(req.body.lastName), email = text(req.body.email), service = text(req.body.service);
     if (!firstName || firstName.length > 60 || !lastName || lastName.length > 60 || !validEmail(email) || !['grooming', 'boarding', 'training'].includes(service)) return invalid(res, 'Enter both names, a valid email, and one of the listed services.');
     if (await Appointment.countDocuments({ userId: req.user._id, expiresAt: { $gt: now() } }) >= 20) return invalid(res, 'This demo allows up to 20 appointment requests per account.');
