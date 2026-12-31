@@ -11,6 +11,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   checks:
+    outputs:
+      package-sha256: ${{ steps.package-digest.outputs.sha256 }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -28,21 +31,40 @@ jobs:
       - run: npm audit --audit-level=low
       - run: npm test
       - run: npm run package:azure
-      - uses: actions/upload-artifact@v4
+      - name: Record package digest
+        id: package-digest
+        run: echo "sha256=$(sha256sum pets-r-us.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        id: upload
         with:
           name: pets-r-us
           path: pets-r-us.zip
           retention-days: 3
-  deploy:
+  verify-artifact:
     needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify uploaded package
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.checks.outputs.artifact-id }}
+          path: verified-artifact
+      - name: Verify package bytes and integrity
+        env:
+          EXPECTED_SHA256: ${{ needs.checks.outputs.package-sha256 }}
+        run: |
+          echo "$EXPECTED_SHA256  verified-artifact/pets-r-us.zip" | sha256sum -c -
+          unzip -tq verified-artifact/pets-r-us.zip
+  deploy:
+    needs: [checks, verify-artifact]
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.LEGACY_SWA_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: azure
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: pets-r-us
+          artifact-ids: ${{ needs.checks.outputs.artifact-id }}
       - run: unzip -q pets-r-us.zip -d release
       - uses: Azure/static-web-apps-deploy@v1
         id: webapp
