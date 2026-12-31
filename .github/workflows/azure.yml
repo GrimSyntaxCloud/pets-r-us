@@ -64,7 +64,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: pets-r-us
+          artifact-ids: ${{ needs.checks.outputs.artifact-id }}
       - run: unzip -q pets-r-us.zip -d release
       - uses: Azure/static-web-apps-deploy@v1
         id: webapp
